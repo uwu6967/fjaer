@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Stand-in player</title>
+<body style="margin:0;background:#22262b;color:#f4f1ea;font:16px system-ui;display:grid;place-items:center;height:100vh">
+<p>A stand-in page for testing. It plays a quiet tone and describes made-up songs.</p>
+<script>
+// Behaves like a web music player: one audio element outside the page, Media Session for the rest.
+const songs = [
+  { title: 'Slow Tide', artist: 'The Paper Boats', hue: 18 },
+  { title: 'Lanterns over a Very Long Harbour Road at Night', artist: 'Ida Fjellrev, Kveldsbris', hue: 205 },
+  { title: '夜の羽', artist: 'Mizu & Sten', hue: 285 },
+];
+let index = 0;
+
+function tone() {
+  const rate = 8000, seconds = 20, data = new DataView(new ArrayBuffer(44 + rate * seconds));
+  const text = (at, s) => [...s].forEach((c, i) => data.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF'); data.setUint32(4, 36 + rate * seconds, true); text(8, 'WAVEfmt ');
+  data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, 1, true);
+  data.setUint32(24, rate, true); data.setUint32(28, rate, true); data.setUint16(32, 1, true);
+  data.setUint16(34, 8, true); text(36, 'data'); data.setUint32(40, rate * seconds, true);
+  for (let i = 0; i < rate * seconds; i++) data.setUint8(44 + i, 128 + 6 * Math.sin(i * 2 * Math.PI * 220 / rate));
+  return URL.createObjectURL(new Blob([data], { type: 'audio/wav' }));
+}
+
+// An original, generated cover: a few soft hills in one hue.
+async function cover(hue, size) {
+  const canvas = new OffscreenCanvas(size, size), c = canvas.getContext('2d');
+  c.fillStyle = `hsl(${hue} 55% 82%)`; c.fillRect(0, 0, size, size);
+  c.fillStyle = `hsl(${hue + 20} 80% 66%)`; c.beginPath(); c.arc(size * .7, size * .32, size * .15, 0, 7); c.fill();
+  for (let layer = 0; layer < 3; layer++) {
+    c.fillStyle = `hsl(${hue - layer * 8} 45% ${58 - layer * 16}%)`; c.beginPath(); c.moveTo(0, size);
+    for (let x = 0; x <= size; x += 4) c.lineTo(x, size * (.52 + layer * .15 + .07 * Math.sin(x / size * 5 + layer * 2.1)));
+    c.lineTo(size, size); c.fill();
+  }
+  return URL.createObjectURL(await canvas.convertToBlob({ type: 'image/png' }));
+}
+
+const audio = new Audio(tone());
+audio.loop = true;
+// What plays when you point at a cover. Spotify has both kinds.
+const preview = Object.assign(new Audio(audio.src), { muted: true });
+const quiet = Object.assign(new Audio(audio.src), { volume: 0 });
+
+async function show() {
+  const song = songs[index];
+  const artwork = await Promise.all([64, 300, 640].map(async s => ({ src: await cover(song.hue, s), sizes: `${s}x${s}`, type: 'image/png' })));
+  navigator.mediaSession.metadata = new MediaMetadata({ ...song, album: 'Stand-in', artwork });
+  const on = (button, act) => navigator.mediaSession.setActionHandler(button, act);
+  on('play', () => { window.pressed.push('play'); audio.play(); });
+  on('pause', () => { window.pressed.push('pause'); audio.pause(); });
+  on('nexttrack', index < songs.length - 1 ? () => { window.pressed.push('next'); index++; show(); } : null);
+  on('previoustrack', index > 0 ? () => { window.pressed.push('previous'); index--; show(); } : null);
+}
+window.pressed = [];
+window.standIn = { audio, preview, quiet, show, go(i) { index = i; return show(); } };
+window.ready = show();
+</script>

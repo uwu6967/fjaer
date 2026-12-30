@@ -1,0 +1,4 @@
+# The page script is built into the exe, so a different kind of line ending would give a different exe.
+* text=auto eol=lf
+*.ico binary
+*.png binary

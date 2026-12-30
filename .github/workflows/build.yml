@@ -1,0 +1,117 @@
+# Builds and tests every change on a real Windows machine.
+# When Cargo.toml on main has a version that is not out yet, the exe that was just tested becomes a release.
+# After raising it, run `cargo check` so that Cargo.lock follows.
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      new-version: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the code
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --lib
+          node --test --test-reporter=spec tests/bridge.test.mjs
+
+      - name: Build
+        run: |
+          cargo build --locked --release
+          if grep -q VCRUNTIME140 target/release/fjaer.exe; then
+            echo "::error::The exe needs Microsoft's C++ runtime, which not every PC has."
+            exit 1
+          fi
+
+      - name: Build it again in another folder and expect the very same file
+        run: |
+          git worktree add --quiet --detach "$RUNNER_TEMP/again"
+          cd "$RUNNER_TEMP/again"
+          cargo build --locked --release
+          sha256sum "$GITHUB_WORKSPACE/target/release/fjaer.exe" target/release/fjaer.exe
+          cmp "$GITHUB_WORKSPACE/target/release/fjaer.exe" target/release/fjaer.exe
+
+      - name: Scan it with Microsoft Defender
+        shell: pwsh
+        run: ./tools/scan.ps1 target/release/fjaer.exe > scan.txt
+
+      - name: Give this server the sound parts that every normal Windows has
+        shell: powershell
+        run: Install-WindowsFeature Server-Media-Foundation | Format-List
+
+      - name: Use it the way a person would
+        timeout-minutes: 10
+        run: |
+          before=$(sha256sum target/release/fjaer.exe)
+          cargo build --locked --release --example hand
+          node --test --test-reporter=spec tests/app.test.mjs
+          test "$before" = "$(sha256sum target/release/fjaer.exe)"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures
+          path: target/pictures
+          retention-days: 7
+
+      - name: Is this version out yet?
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cargo pkgid | sed 's/.*[#@]//')
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "Yes, $version is out."
+          else
+            echo "No, $version is new."
+            echo "new=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pack the release
+        run: |
+          mkdir dist
+          cp target/release/fjaer.exe dist
+          here=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY
+          cat > dist/notes.md <<EOF
+          Download **fjaer.exe** and open it. There is nothing to install.
+
+          Your browser, Windows or both will warn that they do not know this file. They do that for every new small program without a paid signature. Here is [what to click]($here#getting-it) and [how to check the file first]($here#is-it-safe).
+
+          ---
+          - Made by [this run]($here/actions/runs/$GITHUB_RUN_ID) on one of GitHub's Windows machines, from [exactly this source]($here/tree/$GITHUB_SHA), with $(rustc -V).
+          - SHA-256: \`$(sha256sum dist/fjaer.exe | cut -c 1-64)\`
+          - $(tr -d '\r' < scan.txt)
+          - It contains [parts of other projects, with these licences]($here/blob/$GITHUB_SHA/THIRD-PARTY.md).
+          EOF
+          cat dist/notes.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,47 @@
+[package]
+name = "fjaer"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.101"
+description = "A feather-light Windows window for Spotify's own web player"
+license = "MIT"
+publish = false
+autotests = false
+
+# Everything that ends up in the exe. The rest of Cargo.lock is what these pull in.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "=0.39.1"
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_System_WinRT",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# Moves the mouse for the tests. `cargo build` leaves it out.
+[[example]]
+name = "hand"
+path = "tests/hand.rs"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+trim-paths = "object" # no folder names from the build machine
