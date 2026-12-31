@@ -73,7 +73,23 @@ Fjær does not look at your password or your account. It keeps its settings and 
 
 ## Is it light?
 
-The first test on GitHub's Windows machine measures this. The numbers follow.
+Fjær itself is: the file is 0.4 MB, and it uses about 2 MB of memory. The rest is Spotify's page and Microsoft's engine.
+All Fjær can do about those is let them doze while you are not looking. This is what GitHub's Windows machine measured on
+31 December 2026, counted the way Task Manager does:
+
+| Signed out | Fjær itself | With the engine and Spotify's page | Processor |
+| --- | --- | --- | --- |
+| Window open, nothing playing | 2 MB | 293 MB | 5 % of one core |
+| Minimised, playing a test recording | 2 MB | 278 MB | 3 % of one core |
+| Closed to the tray, paused | 2 MB | 146 MB | 1 % of one core |
+
+Expect more when you are signed in. Someone else has
+[measured that](https://github.com/new-Sinote/Rustify/blob/main/docs/PERFORMANCE_RESEARCH.md) on a Windows 11 PC, with
+music playing: 374 MB for Spotify's page in a plain window like this one, and 575 MB for Spotify's own app. We have not
+repeated that comparison.
+
+If your browser is open all day anyway, Spotify in one of its tabs is lighter still, because much of the engine is running
+there already.
 
 ## Good to know
 

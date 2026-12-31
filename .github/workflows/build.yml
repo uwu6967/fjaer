@@ -1,12 +1,14 @@
 # Builds and tests every change on a real Windows machine.
 # When Cargo.toml on main has a version that is not out yet, the exe that was just tested becomes a release.
-# After raising it, run `cargo check` so that Cargo.lock follows.
+# After raising it, run `cargo check` so that Cargo.lock follows. A private repository releases nothing: GitHub can only
+# vouch for where a file comes from in a public one. So this also runs at the moment the repository becomes public.
 name: Build
 
 on:
   pull_request:
   push:
     branches: [main]
+  public:
   workflow_dispatch:
 
 permissions: {}
@@ -115,3 +117,31 @@ jobs:
           path: dist
           if-no-files-found: error
           retention-days: 7
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private && needs.build.outputs.new-version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # make the release
+      id-token: write # sign a statement about where the exe comes from
+      attestations: write # and keep it on GitHub
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      # Lets anyone check that the exe came out of this run and nowhere else.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: fjaer.exe
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.new-version }}
+        run: |
+          grep -q "$(sha256sum fjaer.exe | cut -c 1-64)" notes.md
+          gh release create "v$VERSION" fjaer.exe --target "$GITHUB_SHA" --title "Fjær $VERSION" --notes-file notes.md
