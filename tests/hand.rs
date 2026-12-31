@@ -38,9 +38,10 @@ mod hand {
     };
     use windows::Win32::UI::Shell::{NIN_SELECT, NINF_KEY, NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect};
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowW, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
-        GetWindowTextW, IsIconic, IsWindowVisible, PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE,
-        SetCursorPos, SetForegroundWindow, WM_APP, WM_CONTEXTMENU, WM_SYSCOMMAND, WS_EX_TOPMOST,
+        EnumWindows, FindWindowW, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetLastActivePopup,
+        GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+        PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SetCursorPos, SetForegroundWindow, WM_APP,
+        WM_CONTEXTMENU, WM_SYSCOMMAND, WS_EX_TOPMOST,
     };
     use windows::core::{BOOL, w};
 
@@ -86,10 +87,18 @@ mod hand {
         Ok(unsafe { FindWindowW(w!("Fjaer"), None) }?)
     }
 
-    /// Every top-level window that belongs to Fjær or that it opened, one after the other.
+    /// Every top-level window of Fjær, one after the other. Other programs have boxes and menus of the same kinds.
     fn windows() -> Answer {
+        fn process(window: HWND) -> u32 {
+            let mut id = 0;
+            unsafe { GetWindowThreadProcessId(window, Some(&mut id)) };
+            id
+        }
         unsafe extern "system" fn visit(window: HWND, list: LPARAM) -> BOOL {
-            let list = unsafe { &mut *(list.0 as *mut Vec<String>) };
+            let (fjaer, list) = unsafe { &mut *(list.0 as *mut (u32, Vec<String>)) };
+            if process(window) != *fjaer {
+                return BOOL(1);
+            }
             let (mut class, mut title, mut at) = ([0u16; 64], [0u16; 512], RECT::default());
             unsafe {
                 let length = GetClassNameW(window, &mut class) as usize;
@@ -114,9 +123,9 @@ mod hand {
             }
             BOOL(1)
         }
-        let mut list: Vec<String> = Vec::new();
-        unsafe { EnumWindows(Some(visit), LPARAM((&raw mut list) as isize)) }?;
-        Ok(list.join("\x1e"))
+        let mut found: (u32, Vec<String>) = (process(main_window()?), Vec::new());
+        unsafe { EnumWindows(Some(visit), LPARAM((&raw mut found) as isize)) }?;
+        Ok(found.1.join("\x1e"))
     }
 
     /// The main screen without the taskbar, then all of it.
@@ -163,10 +172,10 @@ mod hand {
         Ok("ok".into())
     }
 
-    /// Brings Fjær to the front, and says whether it got there. Windows refuses that to a program that had no part
-    /// in the last input, so this sends an empty one first.
+    /// Brings Fjær or its message to the front, and says whether it got there. Windows refuses that to a program that
+    /// had no part in the last input, so this sends an empty one first.
     fn front() -> Answer {
-        let window = main_window()?;
+        let window = unsafe { GetLastActivePopup(main_window()?) };
         send(INPUT::default())?;
         let _ = unsafe { SetForegroundWindow(window) };
         sleep(Duration::from_millis(40));

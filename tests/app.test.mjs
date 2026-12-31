@@ -333,6 +333,7 @@ test('the mini player stays where you drag it, and its cross turns it off', asyn
 
   await ask('tray', 'menu');
   await until('the menu', async () => (await windows()).menu);
+  await wait(500); // it fades in
   await look('menu', (await windows()).menu);
   await ask('key', 'M'.charCodeAt());
   await until('the mini player to come back', async () => (await windows()).mini.shown);
@@ -475,6 +476,8 @@ test('comes back when the page or the engine crashes, but not forever', async ()
 
   await crash('Browser'); // the third time within a minute
   await until('a message', async () => (await windows()).box);
+  await until('the message in front', async () => (await ask('front')) === 'true');
+  await wait(500); // it fades in
   await look('gave up', (await windows()).box);
   await ask('key', 13);
   await until('the message to close', async () => !(await windows()).box);
